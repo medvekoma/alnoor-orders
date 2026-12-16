@@ -320,6 +320,7 @@ function renderApp(): void {
     $menu = json_decode($menuJson, true);
     $nickname = htmlspecialchars($_SESSION['nickname']);
     $menuJs = json_encode($menu); // safe to embed in <script>
+    $waNumberJs = json_encode(defined('RESTAURANT_WHATSAPP') ? preg_replace('/\D/', '', RESTAURANT_WHATSAPP) : '');
     echo <<<HTML
     <!DOCTYPE html>
     <html lang="en">
@@ -421,6 +422,7 @@ function renderApp(): void {
 
       <script>
       const MENU_RAW = $menuJs;
+      const RESTAURANT_WHATSAPP = $waNumberJs;
 
       // Normalize: values may be plain int or {price, description}
       // description may be a string or {en, hu}
@@ -681,10 +683,25 @@ function renderApp(): void {
           container.innerHTML = '<p class="empty-msg">No orders placed yet today.</p>';
           return;
         }
-        const orderText = data.dishes.map(d => d.qty + 'x ' + d.dish).join(String.fromCharCode(10));
+        const NL = String.fromCharCode(10);
+        const GROUP_OF_CAT = {
+          'Sides': 'sides', 'Chapati': 'sides', 'Raita, Salad': 'sides',
+          'Soups': 'others', 'Starters': 'others', 'Tea': 'others', 'Dessert': 'others', 'Drinks': 'others'
+        };
+        const dishGroup = {};
+        for (const [cat, dishes] of Object.entries(MENU)) {
+          for (const dish of Object.keys(dishes)) dishGroup[dish] = GROUP_OF_CAT[cat] || 'dishes';
+        }
+        const buckets = { dishes: [], sides: [], others: [] };
+        for (const d of data.dishes) {
+          buckets[dishGroup[d.dish] || 'others'].push(d.qty + 'x ' + d.dish);
+        }
+        const orderText = [...buckets.dishes, ...buckets.sides, ...buckets.others].join(NL);
         let html =
           '<pre id="order-text" style="background:#1a1a1a;color:#f0f0f0;border:1px solid #333;border-radius:6px;padding:1rem;white-space:pre-wrap;font-family:monospace;margin-bottom:1rem;cursor:pointer" title="Click to copy">' + escHtml(orderText) + '</pre>' +
-          '<button onclick="copyOrder()" style="margin-bottom:1.5rem">Copy order</button>';
+          '<div style="display:flex;gap:.5rem;flex-wrap:wrap;margin-bottom:1.5rem">' +
+          '<button id="copy-btn" onclick="copyOrder()">Copy order</button>' +
+          '<button id="wa-btn" onclick="sendWhatsApp()">Send via WhatsApp</button></div>';
         for (const user of data.users) {
           const rows = user.items.map(i =>
             '<tr><td>' + escHtml(i.dish) + '</td><td>' + i.qty + '</td><td>' + (i.price * i.qty).toLocaleString('hu-HU') + ' HUF</td></tr>'
@@ -705,9 +722,17 @@ function renderApp(): void {
         const el = document.getElementById('order-text');
         if (!el) return;
         navigator.clipboard.writeText(el.textContent).then(() => {
-          const btn = document.querySelector('#view-summary button');
+          const btn = document.getElementById('copy-btn');
           if (btn) { btn.textContent = 'Copied!'; setTimeout(() => btn.textContent = 'Copy order', 1500); }
         });
+      }
+
+      function sendWhatsApp() {
+        const el = document.getElementById('order-text');
+        if (!el) return;
+        const NL = String.fromCharCode(10);
+        const text = 'Dear Al Noor,' + NL + NL + "We'd like to order the following dishes for take away:" + NL + NL + el.textContent;
+        window.open('https://wa.me/' + RESTAURANT_WHATSAPP + '?text=' + encodeURIComponent(text), '_blank', 'noopener');
       }
 
       // Tooltip

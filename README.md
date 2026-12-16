@@ -38,7 +38,7 @@ All endpoints require a valid session; return HTTP 401 otherwise.
 
 1. **Order** — menu with qty steppers, pre-loads existing order on login, favorites bar on top
 2. **My Order** — current user's order for today, with "Save as favorite"
-3. **Summary** — aggregated dish counts for today (no names)
+3. **Summary** — aggregated dish counts for today (no names), with "Copy order" and "Send via WhatsApp" (opens a `wa.me` click-to-chat link to `RESTAURANT_WHATSAPP` with a greeting + the order pre-filled; the user presses Send)
 
 ## Configuration
 
@@ -48,6 +48,8 @@ The shared password lives in `config.php`, which is gitignored. To set it up:
 cp config.example.php config.php
 # edit config.php and set SHARED_PASSWORD to your actual secret
 ```
+
+`config.php` also defines `RESTAURANT_WHATSAPP` (the restaurant's number; non-digits are stripped). If undefined, the WhatsApp button opens WhatsApp's chat picker instead of a specific chat.
 
 `index.php` loads it via `require_once __DIR__ . '/config.php'`. Never commit `config.php`.
 
