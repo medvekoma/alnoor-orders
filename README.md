@@ -6,15 +6,15 @@ Single-file PHP group ordering app for Alnoor restaurant. Shared-password auth, 
 
 - PHP 7.4+ (Hostinger shared hosting)
 - Vanilla JS embedded in `index.php` — no frameworks, no build step
-- JSON file storage in `orders/`
+- JSON file storage in `data/`
 
 ## Files
 
 - `index.php` — entire app (auth, API handlers, HTML/CSS/JS)
 - `menu.json` — menu data, read server-side and embedded as JS constant `MENU`
 - `config.php` — gitignored, holds `SHARED_PASSWORD`; copy from `config.example.php`
-- `orders/order-YYYY-MM-DD.json` — daily order storage (one entry per nickname, replaced on resubmit)
-- `orders/.htaccess` — blocks direct web access (`Deny from all`)
+- `data/orders/order-YYYY-MM-DD.json` — daily order storage (one entry per nickname, replaced on resubmit)
+- `data/.htaccess` — blocks direct web access to everything under `data/` (`Deny from all`); created automatically on first write
 
 ## API Endpoints (`?action=`)
 
@@ -23,13 +23,21 @@ Single-file PHP group ordering app for Alnoor restaurant. Shared-password auth, 
 | `save_order` | POST | `{"ok":true}` or `{"error":"..."}` |
 | `my_order` | GET | `{"nickname":"...","items":[...],"total":N}` or `{"items":null}` |
 | `today_summary` | GET | `{"dishes":[{"dish":"...","qty":N,"price":N}],"total":N}` |
+| `get_favorites` | GET | `{"items":[{"dish":"...","qty":N}]}` or `{"items":null}` |
+| `save_favorite` | POST | Saves the user's submitted order for today as favorites (empty list if no order). Returns `{"ok":true,"items":[...]}`; HTTP 409 `{"exists":true}` if a favorites file exists and `{"overwrite":true}` was not sent |
 
 All endpoints require a valid session; return HTTP 401 otherwise.
 
+## Favorites
+
+- Stored in `data/favorites/<first 16 hex of sha256(nickname)>.json` (hashed, so a nickname can never affect the file path): `{"nickname","updated","items":[{"dish","qty"}]}`. No prices are stored; prices always come from `menu.json`.
+- "Save as favorite" lives on the My Order tab and copies the already-submitted order. Saving with no order stores an empty list.
+- The Order tab shows a favorites bar with a "Select my favorites" button only when the saved list is non-empty. It replaces the current selection; the user must still press Submit Order. Dishes no longer in `menu.json` are skipped with a notice.
+
 ## Views
 
-1. **Order** — menu with qty steppers, pre-loads existing order on login
-2. **My Order** — current user's order for today
+1. **Order** — menu with qty steppers, pre-loads existing order on login, favorites bar on top
+2. **My Order** — current user's order for today, with "Save as favorite"
 3. **Summary** — aggregated dish counts for today (no names)
 
 ## Configuration
@@ -46,9 +54,9 @@ cp config.example.php config.php
 ## Deployment
 
 1. Copy and edit `config.php` with the real shared password (see above)
-2. Upload `index.php`, `config.php`, `menu.json`, `orders/.htaccess` to your web root on Hostinger
-3. Ensure `orders/` is writable by the web server (chmod 755 or 775)
-4. Verify `orders/` returns 403 Forbidden when accessed directly
+2. Upload `index.php`, `config.php`, `menu.json` to your web root on Hostinger
+3. The web server must be able to create `data/` (or create it yourself and make it writable, chmod 755 or 775). It creates `data/orders/`, `data/favorites/` and `data/.htaccess` on first write
+4. After the first order, verify `data/` (e.g. `/data/orders/order-YYYY-MM-DD.json`) returns 403 Forbidden
 
 ## Local Dev
 

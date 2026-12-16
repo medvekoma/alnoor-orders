@@ -1,3 +1,4 @@
 config.php
-orders/
+data/*
+!data/.htaccess
 .vscode/

@@ -1,6 +1,8 @@
 <?php
 require_once __DIR__ . '/config.php';
-define('ORDERS_DIR', __DIR__ . '/orders');
+define('DATA_DIR', __DIR__ . '/data');
+define('ORDERS_DIR', DATA_DIR . '/orders');
+define('FAVORITES_DIR', DATA_DIR . '/favorites');
 
 session_start();
 
@@ -18,6 +20,8 @@ if ($action !== null) {
         case 'my_order':    handleMyOrder();    break;
         case 'today_summary': handleTodaySummary(); break;
         case 'save_order':  handleSaveOrder();  break;
+        case 'get_favorites': handleGetFavorites(); break;
+        case 'save_favorite': handleSaveFavorite(); break;
         default:
             http_response_code(404);
             echo json_encode(['error' => 'Unknown action']);
@@ -72,7 +76,21 @@ function readOrders(): array {
     return is_array($decoded) ? $decoded : [];
 }
 
+// Creates data/, its subfolders and the blanket data/.htaccess if missing.
+function ensureDataDirs(): void {
+    foreach ([DATA_DIR, ORDERS_DIR, FAVORITES_DIR] as $dir) {
+        if (!is_dir($dir) && !@mkdir($dir, 0755, true) && !is_dir($dir)) {
+            throw new RuntimeException('Could not create data directory');
+        }
+    }
+    $htaccess = DATA_DIR . '/.htaccess';
+    if (!file_exists($htaccess)) {
+        @file_put_contents($htaccess, "Deny from all\n", LOCK_EX);
+    }
+}
+
 function writeOrders(array $orders): void {
+    ensureDataDirs();
     $file = todayFile();
     $fp = fopen($file, 'c');
     if ($fp === false) {
@@ -87,6 +105,48 @@ function writeOrders(array $orders): void {
 
 function sanitizeNickname(string $nick): string {
     return substr(strip_tags(trim($nick)), 0, 32);
+}
+
+// Favorites are stored under a hash of the nickname, never the raw nickname,
+// so odd characters or "../" in a nickname cannot affect the file path.
+function favoritesFile(): string {
+    return FAVORITES_DIR . '/' . substr(hash('sha256', $_SESSION['nickname']), 0, 16) . '.json';
+}
+
+function ensureFavoritesDir(): void {
+    ensureDataDirs();
+}
+
+// Returns the items array (possibly empty), or null if the user has no favorites file.
+function readFavorites(): ?array {
+    $file = favoritesFile();
+    if (!file_exists($file)) return null;
+    $fp = @fopen($file, 'r');
+    if ($fp === false) return null;
+    flock($fp, LOCK_SH);
+    $data = stream_get_contents($fp);
+    flock($fp, LOCK_UN);
+    fclose($fp);
+    $decoded = json_decode($data, true);
+    if (!is_array($decoded) || !isset($decoded['items']) || !is_array($decoded['items'])) return null;
+    return $decoded['items'];
+}
+
+function writeFavorites(array $items): void {
+    ensureFavoritesDir();
+    $fp = fopen(favoritesFile(), 'c');
+    if ($fp === false) {
+        throw new RuntimeException('Could not open favorites file for writing');
+    }
+    flock($fp, LOCK_EX);
+    ftruncate($fp, 0);
+    fwrite($fp, json_encode([
+        'nickname' => $_SESSION['nickname'],
+        'updated'  => date('c'),
+        'items'    => $items,
+    ], JSON_PRETTY_PRINT));
+    flock($fp, LOCK_UN);
+    fclose($fp);
 }
 
 // --- API Handlers ---
@@ -155,6 +215,45 @@ function handleSaveOrder(): void {
         return;
     }
     echo json_encode(['ok' => true]);
+}
+
+function handleGetFavorites(): void {
+    echo json_encode(['items' => readFavorites()]);
+}
+
+// Saves the user's already-submitted order for today as their favorites.
+// With no submitted order this saves an empty list (effectively clears favorites).
+function handleSaveFavorite(): void {
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+        http_response_code(405);
+        echo json_encode(['error' => 'POST required']);
+        return;
+    }
+    $body = json_decode(file_get_contents('php://input'), true);
+    $overwrite = is_array($body) && !empty($body['overwrite']);
+    if (!$overwrite && file_exists(favoritesFile())) {
+        http_response_code(409);
+        echo json_encode(['exists' => true]);
+        return;
+    }
+    $nickname = $_SESSION['nickname'];
+    $items = [];
+    foreach (readOrders() as $entry) {
+        if ($entry['nickname'] === $nickname) {
+            foreach ($entry['items'] as $item) {
+                $items[] = ['dish' => $item['dish'], 'qty' => (int)$item['qty']];
+            }
+            break;
+        }
+    }
+    try {
+        writeFavorites($items);
+    } catch (RuntimeException $e) {
+        http_response_code(500);
+        echo json_encode(['error' => 'Failed to save favorites. Please try again.']);
+        return;
+    }
+    echo json_encode(['ok' => true, 'items' => $items]);
 }
 
 function handleTodaySummary(): void {
@@ -255,12 +354,20 @@ function renderApp(): void {
         .order-footer strong { font-size: 1.1rem; }
         #submitBtn { padding: .6rem 1.5rem; font-size: 1rem; cursor: pointer; background: #b03; color: #fff; border: none; border-radius: 4px; }
         #submitBtn:disabled { background: #ccc; cursor: default; }
+        .footer-actions { display: flex; gap: .5rem; }
+        #clearBtn { padding: .6rem 1rem; font-size: 1rem; cursor: pointer; background: transparent; color: #b03; border: 1px solid #b03; border-radius: 4px; }
         #submitMsg { color: green; margin-top: .5rem; }
         table { width: 100%; border-collapse: collapse; }
         table th, table td { text-align: left; padding: .4rem .5rem; border-bottom: 1px solid #eee; }
         table th { background: #f8f8f8; }
         .total-row td { font-weight: bold; border-top: 2px solid #ccc; }
         .empty-msg { color: #888; margin: 1rem 0; }
+        #favorites-box { display: none; align-items: center; gap: .75rem; background: #fff7e0; border: 1px solid #f0d890; border-radius: 6px; padding: .6rem .75rem; margin-bottom: 1rem; }
+        #favorites-box.visible { display: flex; }
+        #favorites-text { flex: 1; font-size: .95rem; white-space: pre-line; }
+        #favorites-box button, #saveFavBtn { padding: .45rem .9rem; cursor: pointer; background: #b03; color: #fff; border: none; border-radius: 4px; font-size: .9rem; white-space: nowrap; }
+        #saveFavBtn { margin-top: 1rem; }
+        #saveFavMsg { margin-top: .5rem; }
         a.logout { font-size: .85rem; color: #666; text-decoration: none; }
         a.logout:hover { text-decoration: underline; }
         #summaryDate { color: #888; font-size: .85rem; margin-bottom: 1rem; }
@@ -286,10 +393,17 @@ function renderApp(): void {
 
       <!-- ORDER VIEW -->
       <div id="view-order" class="view active">
+        <div id="favorites-box">
+          <span id="favorites-text"></span>
+          <button onclick="applyFavorites()">Select my favorites</button>
+        </div>
         <div id="menu-container"></div>
         <div class="order-footer">
           <strong>Total: <span id="totalPrice">0</span> HUF</strong>
-          <button id="submitBtn" onclick="submitOrder()">Submit Order</button>
+          <div class="footer-actions">
+            <button id="clearBtn" onclick="clearSelection()">Clear selection</button>
+            <button id="submitBtn" onclick="submitOrder()">Submit Order</button>
+          </div>
         </div>
         <div id="submitMsg"></div>
       </div>
@@ -451,8 +565,13 @@ function renderApp(): void {
         const res = await apiFetch('?action=my_order');
         if (!res) return;
         const data = await res.json();
-        if (!data.items) {
-          container.innerHTML = '<p class="empty-msg">You have no order for today. Go to the Order tab to place one.</p>';
+        const hasItems = Array.isArray(data.items) && data.items.length > 0;
+        const saveHtml =
+          '<button id="saveFavBtn" onclick="saveFavorite()">Save as favorite</button>' +
+          (hasItems ? '' : '<p class="empty-msg">Nothing is ordered: saving now will save an empty favorites list.</p>') +
+          '<div id="saveFavMsg"></div>';
+        if (!hasItems) {
+          container.innerHTML = '<p class="empty-msg">You have no order for today. Go to the Order tab to place one.</p>' + saveHtml;
           return;
         }
         let rows = data.items.map(i =>
@@ -463,7 +582,91 @@ function renderApp(): void {
           '<thead><tr><th>Dish</th><th>Qty</th><th>Subtotal</th></tr></thead>' +
           '<tbody>' + rows + '</tbody>' +
           '<tfoot><tr class="total-row"><td colspan="2">Total</td><td>' + data.total.toLocaleString('hu-HU') + ' HUF</td></tr></tfoot>' +
-          '</table>';
+          '</table>' + saveHtml;
+      }
+
+      // Favorites: array of {dish, qty}, or null when the user has none
+      let favItems = null;
+
+      function renderFavorites() {
+        const box = document.getElementById('favorites-box');
+        if (!favItems || favItems.length === 0) {
+          box.classList.remove('visible');
+          return;
+        }
+        document.getElementById('favorites-text').textContent =
+          'My favorites:\\n' + favItems.map(i => '- ' + i.qty + 'x ' + i.dish).join('\\n');
+        box.classList.add('visible');
+      }
+
+      async function loadFavorites() {
+        const res = await apiFetch('?action=get_favorites');
+        if (!res) return;
+        const data = await res.json();
+        favItems = data.items || null;
+        renderFavorites();
+      }
+
+      function refreshQuantities() {
+        for (const dish of Object.keys(qty)) {
+          const el = document.getElementById('qty-' + dish);
+          if (el) el.textContent = qty[dish];
+        }
+        updateTotal();
+      }
+
+      function clearSelection() {
+        for (const dish of Object.keys(qty)) qty[dish] = 0;
+        refreshQuantities();
+        const msg = document.getElementById('submitMsg');
+        msg.style.color = '#b06020';
+        msg.textContent = 'Selection cleared. Press Submit Order to confirm.';
+      }
+
+      function applyFavorites() {
+        if (!favItems) return;
+        const known = new Set();
+        for (const dishes of Object.values(MENU)) {
+          for (const dish of Object.keys(dishes)) known.add(dish);
+        }
+        for (const dish of Object.keys(qty)) qty[dish] = 0;
+        let skipped = 0;
+        favItems.forEach(item => {
+          if (known.has(item.dish)) qty[item.dish] = Math.max(0, Math.min(9, item.qty));
+          else skipped++;
+        });
+        refreshQuantities();
+        const msg = document.getElementById('submitMsg');
+        msg.style.color = '#b06020';
+        msg.textContent = 'Selection updated. Press Submit Order to confirm.' +
+          (skipped ? ' ' + skipped + ' favorite dish(es) no longer on the menu were skipped.' : '');
+      }
+
+      async function saveFavorite(overwrite) {
+        const btn = document.getElementById('saveFavBtn');
+        const msg = document.getElementById('saveFavMsg');
+        btn.disabled = true;
+        const res = await apiFetch('?action=save_favorite', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ overwrite: overwrite === true })
+        });
+        if (!res) return;
+        const data = await res.json();
+        btn.disabled = false;
+        if (res.status === 409) {
+          if (confirm('You already have saved favorites. Overwrite them?')) saveFavorite(true);
+          return;
+        }
+        if (data.ok) {
+          msg.style.color = 'green';
+          msg.textContent = data.items.length ? 'Favorites saved!' : 'Saved an empty favorites list.';
+          favItems = data.items;
+          renderFavorites();
+        } else {
+          msg.style.color = 'red';
+          msg.textContent = data.error || 'Error saving favorites.';
+        }
       }
 
       async function loadSummary() {
@@ -529,27 +732,32 @@ function renderApp(): void {
         activeIcon = null;
       }
 
+      // e.target can be a document/window/text node, which has no closest()
+      function tipEl(t) {
+        return t && typeof t.closest === 'function' ? t.closest('[data-tip]') : null;
+      }
+
       // Mouse
       document.addEventListener('mouseover', e => {
-        const el = e.target.closest('[data-tip]');
+        const el = tipEl(e.target);
         if (el) showTip(el); else if (!tooltip.contains(e.target)) hideTip();
       });
       document.addEventListener('mouseout', e => {
-        if (e.target.closest('[data-tip]') && !e.relatedTarget?.closest('[data-tip]')) hideTip();
+        if (tipEl(e.target) && !tipEl(e.relatedTarget)) hideTip();
       });
 
       // Keyboard
       document.addEventListener('focus', e => {
-        const el = e.target.closest('[data-tip]');
+        const el = tipEl(e.target);
         if (el) showTip(el);
       }, true);
       document.addEventListener('blur', e => {
-        if (e.target.closest('[data-tip]')) hideTip();
+        if (tipEl(e.target)) hideTip();
       }, true);
 
       // Touch: tap icon to toggle, tap anywhere else to dismiss
       document.addEventListener('touchstart', e => {
-        const el = e.target.closest('[data-tip]');
+        const el = tipEl(e.target);
         if (el) {
           if (activeIcon === el) { hideTip(); }
           else { showTip(el); }
@@ -562,6 +770,7 @@ function renderApp(): void {
       // Init
       buildMenu();
       loadExistingOrder();
+      loadFavorites();
       </script>
     </body>
     </html>
