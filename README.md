@@ -1,6 +1,6 @@
 # Alnoor Order App
 
-Single-file PHP group ordering app for Alnoor restaurant. Shared-password auth, per-day JSON order storage, three views: login, order (with the cart panel), today's summary.
+Single-file PHP group ordering app for Alnoor restaurant. Shared-password auth, per-day JSON order storage, three views: login, menu (with the cart panel), group order (today's summary).
 
 ## Stack
 
@@ -31,13 +31,13 @@ All endpoints require a valid session; return HTTP 401 otherwise.
 ## Favorites
 
 - Stored in `data/favorites/<first 16 hex of sha256(nickname)>.json` (hashed, so a nickname can never affect the file path): `{"nickname","updated","items":[{"dish","qty"}]}`. No prices are stored; prices always come from `menu.json`.
-- "Save as favorite" lives in the cart panel (the "Your order" sheet on phones, the side panel on desktop) and saves the current selection, submitted or not. With an empty cart it saves an empty list, which is how you clear your favorites.
-- The Order tab shows a favorites bar with a "Select my favorites" button only when the saved list is non-empty. It replaces the current selection; the user must still press Submit Order. Dishes no longer in `menu.json` are skipped with a notice.
+- "Save as favorite" lives in the cart panel (the "Your cart" sheet on phones, the side panel on desktop) and saves the current selection, submitted or not. With an empty cart it saves an empty list, which is how you clear your favorites.
+- The Menu tab shows a favorites bar with a "Select my favorites" button only when the saved list is non-empty. It replaces the current selection; the user must still press Submit Order. Dishes no longer in `menu.json` are skipped with a notice.
 
 ## Views
 
-1. **Order** — menu with Add/qty steppers, pre-loads existing order on login, favorites bar on top. The cart (bottom bar + sheet on phones, side panel on desktop) lists the selection with Submit Order and "Save as favorite". Success is shown without text messages: Submit Order and "Save as favorite" briefly turn green with a checkmark ("✓ Submitted", "✓ Saved"), and saving a favorite also makes the favorites bar glow. Errors still show inline
-2. **Summary** — aggregated dish counts for today (no names), with "Copy order" and "Send via WhatsApp" (opens a `wa.me` click-to-chat link to `RESTAURANT_WHATSAPP` with a greeting + the order pre-filled; the user presses Send)
+1. **Menu** — menu with Add/qty steppers, pre-loads existing order on login, favorites bar on top. The cart (bottom bar + sheet on phones, side panel on desktop) lists the selection with Submit Order and "Save as favorite". Success is shown without text messages: Submit Order and "Save as favorite" briefly turn green with a checkmark ("✓ Submitted", "✓ Saved"), and saving a favorite also makes the favorites bar glow. Errors still show inline
+2. **Group order** — aggregated dish counts for today (no names), with "Copy order" and "Send via WhatsApp" (opens a `wa.me` click-to-chat link to `RESTAURANT_WHATSAPP` with a greeting + the order pre-filled; the user presses Send)
 
 ## Configuration
 
