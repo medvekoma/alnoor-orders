@@ -499,7 +499,7 @@ function renderApp(): void {
         .view.active { display: block; }
         .category { margin-bottom: 1.5rem; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden; }
         .category h2 { font-size: 1.05rem; font-weight: 700; padding: .6rem .75rem; margin: 0 0 .25rem 0; background: var(--surface-2); color: var(--text); border-left: 4px solid var(--accent); letter-spacing: .03em; }
-        .order-menu { padding-bottom: 5.5rem; }
+        .menu-list { padding-bottom: 5.5rem; }
         .dish-row { display: flex; align-items: center; gap: .75rem; padding: .6rem .75rem; border-top: 1px solid var(--border); }
         .dish-row.has-qty { background: var(--accent-soft); }
         .dish-info { flex: 1; min-width: 0; }
@@ -543,9 +543,9 @@ function renderApp(): void {
         @media (min-width: 900px) {
           body { max-width: 1000px; }
           nav { max-width: 600px; }
-          #view-summary { max-width: 640px; }
-          .order-layout { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 1.5rem; align-items: start; }
-          .order-menu { padding-bottom: 0; }
+          #view-group-order { max-width: 640px; }
+          .menu-layout { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 1.5rem; align-items: start; }
+          .menu-list { padding-bottom: 0; }
           .cart { position: sticky; top: 1rem; bottom: auto; left: auto; right: auto; z-index: auto; max-width: none; margin: 0; max-height: calc(100vh - 2rem); transform: none; visibility: visible; border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); padding: 1rem; }
           .cart-bar, .cart-backdrop, .cart-close { display: none !important; }
         }
@@ -577,7 +577,7 @@ function renderApp(): void {
         .theme-btn { width: 36px; height: 36px; cursor: pointer; font-size: 1rem; line-height: 1; background: transparent; color: var(--text); border: 1px solid var(--border); border-radius: var(--radius-sm); }
         a.logout { font-size: .85rem; color: var(--muted); text-decoration: none; }
         a.logout:hover { text-decoration: underline; }
-        #summaryDate { color: var(--muted); font-size: .85rem; margin-bottom: 1rem; }
+        #groupOrderDate { color: var(--muted); font-size: .85rem; margin-bottom: 1rem; }
         #order-text { background: var(--code-bg); color: var(--code-text); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 1rem; white-space: pre-wrap; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; margin-bottom: 1rem; cursor: pointer; }
         .tip-icon { cursor: help; color: var(--muted); font-size: .8rem; margin-left: .25rem; line-height: 1; user-select: none; }
         #tooltip { display: none; position: fixed; background: var(--code-bg); color: var(--code-text); font-size: .8rem;
@@ -598,14 +598,14 @@ function renderApp(): void {
         </div>
       </header>
       <nav>
-        <button class="active" data-tab="order" onclick="showTab('order')">Order</button>
-        <button data-tab="summary" onclick="showTab('summary')">Summary</button>
+        <button class="active" data-tab="menu" onclick="showTab('menu')">Menu</button>
+        <button data-tab="group-order" onclick="showTab('group-order')">Group order</button>
       </nav>
 
       <!-- ORDER VIEW -->
-      <div id="view-order" class="view active">
-        <div class="order-layout">
-          <div class="order-menu">
+      <div id="view-menu" class="view active">
+        <div class="menu-layout">
+          <div class="menu-list">
             <div id="favorites-box">
               <span id="favorites-text"></span>
               <button onclick="applyFavorites(this)">Select my favorites</button>
@@ -613,10 +613,10 @@ function renderApp(): void {
             <div id="favMsg"></div>
             <div id="menu-container"></div>
           </div>
-          <aside id="cart" class="cart" tabindex="-1" aria-label="Your order">
+          <aside id="cart" class="cart" tabindex="-1" aria-label="Your cart">
             <div class="cart-head">
-              <h2>Your order</h2>
-              <button type="button" id="cartClose" class="cart-close" aria-label="Close order">×</button>
+              <h2>Your cart</h2>
+              <button type="button" id="cartClose" class="cart-close" aria-label="Close cart">×</button>
             </div>
             <div id="cart-items"></div>
             <div class="cart-total"><span>Total</span><strong><span id="totalPrice">0</span> HUF</strong></div>
@@ -633,16 +633,16 @@ function renderApp(): void {
           <div class="cart-bar-inner">
             <button type="button" id="cartOpen">
               <span><span id="cartCount">No items yet</span> · <span id="cartBarTotal">0 HUF</span></span>
-              <span class="cart-bar-cta">View order</span>
+              <span class="cart-bar-cta">View cart</span>
             </button>
           </div>
         </div>
       </div>
 
       <!-- SUMMARY VIEW -->
-      <div id="view-summary" class="view">
-        <div id="summaryDate"></div>
-        <div id="summary-container"></div>
+      <div id="view-group-order" class="view">
+        <div id="groupOrderDate"></div>
+        <div id="group-order-container"></div>
       </div>
 
       <script>
@@ -682,7 +682,7 @@ function renderApp(): void {
         document.querySelectorAll('nav button').forEach(b => b.classList.remove('active'));
         document.getElementById('view-' + name).classList.add('active');
         document.querySelector('nav button[data-tab="' + name + '"]').classList.add('active');
-        if (name === 'summary') loadSummary();
+        if (name === 'group-order') loadGroupOrder();
       }
 
       const MAX_QTY = 9;
@@ -810,7 +810,7 @@ function renderApp(): void {
       }
 
       // One delegated handler for the menu rows and the cart lines
-      document.getElementById('view-order').addEventListener('click', e => {
+      document.getElementById('view-menu').addEventListener('click', e => {
         const btn = e.target.closest ? e.target.closest('button[data-act]') : null;
         if (!btn) return;
         const holder = btn.closest('[data-dish]');
@@ -1002,9 +1002,9 @@ function renderApp(): void {
         }
       }
 
-      async function loadSummary() {
-        const container = document.getElementById('summary-container');
-        const dateEl = document.getElementById('summaryDate');
+      async function loadGroupOrder() {
+        const container = document.getElementById('group-order-container');
+        const dateEl = document.getElementById('groupOrderDate');
         container.innerHTML = 'Loading...';
         dateEl.textContent = 'Date: ' + new Date().toLocaleDateString('hu-HU');
         const res = await apiFetch('?action=today_summary');
