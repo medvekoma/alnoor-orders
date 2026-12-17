@@ -285,14 +285,59 @@ function renderLogin(string $error = ''): void {
     <head>
       <meta charset="UTF-8">
       <meta name="viewport" content="width=device-width, initial-scale=1">
+      <meta name="color-scheme" content="light dark">
+      <meta name="theme-color" content="#faf7f2" media="(prefers-color-scheme: light)">
+      <meta name="theme-color" content="#171412" media="(prefers-color-scheme: dark)">
+      <script>
+      (function () {
+        var COLORS = { light: '#faf7f2', dark: '#171412' };
+        window.setThemeMeta = function (t) {
+          document.querySelectorAll('meta[name="theme-color"]').forEach(function (m) {
+            m.setAttribute('content', COLORS[t]);
+            m.removeAttribute('media');
+          });
+        };
+        try {
+          var t = localStorage.getItem('theme');
+          if (t === 'light' || t === 'dark') {
+            document.documentElement.setAttribute('data-theme', t);
+            window.setThemeMeta(t);
+          }
+        } catch (e) {}
+      })();
+      </script>
       <title>Al Noor — Login</title>
       <style>
-        body { font-family: sans-serif; max-width: 400px; margin: 80px auto; padding: 0 1rem; }
+        :root {
+          --bg: #faf7f2; --surface: #ffffff; --text: #2a2420; --muted: #6f655d; --border: #e8e0d6;
+          --accent: #b4452a; --on-accent: #ffffff; --err: #c0392b;
+          --shadow: 0 1px 2px rgba(42, 36, 32, .08), 0 4px 12px rgba(42, 36, 32, .06);
+          --radius: 12px; --radius-sm: 8px;
+          --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+        }
+        @media (prefers-color-scheme: dark) {
+          :root:not([data-theme="light"]) {
+            --bg: #171412; --surface: #211d1a; --text: #f1ebe4; --muted: #a89d93; --border: #3a332d;
+            --accent: #e8896b; --on-accent: #1a0f0b; --err: #ff8a7a;
+            --shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 4px 12px rgba(0, 0, 0, .3);
+          }
+        }
+        :root[data-theme="dark"] {
+          --bg: #171412; --surface: #211d1a; --text: #f1ebe4; --muted: #a89d93; --border: #3a332d;
+          --accent: #e8896b; --on-accent: #1a0f0b; --err: #ff8a7a;
+          --shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 4px 12px rgba(0, 0, 0, .3);
+        }
+        :root[data-theme="light"] { color-scheme: light; }
+        :root[data-theme="dark"] { color-scheme: dark; }
+        body { font-family: var(--font); background: var(--bg); color: var(--text); max-width: 400px; margin: 80px auto; padding: 0 1rem; }
         h1 { margin-bottom: 1.5rem; }
+        form { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); padding: 1.25rem; }
         label { display: block; margin-top: 1rem; font-weight: bold; }
-        input { width: 100%; padding: .5rem; margin-top: .25rem; box-sizing: border-box; font-size: 1rem; }
-        button { margin-top: 1.5rem; width: 100%; padding: .75rem; font-size: 1rem; cursor: pointer; }
-        .error { color: red; margin-top: 1rem; }
+        label:first-child { margin-top: 0; }
+        input { width: 100%; padding: .6rem; margin-top: .25rem; box-sizing: border-box; font-size: 1rem; font-family: inherit; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius-sm); }
+        input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+        button { margin-top: 1.5rem; width: 100%; padding: .75rem; font-size: 1rem; font-family: inherit; cursor: pointer; background: var(--accent); color: var(--on-accent); border: none; border-radius: var(--radius-sm); }
+        .error { color: var(--err); margin-top: 1rem; }
       </style>
     </head>
     <body>
@@ -327,64 +372,149 @@ function renderApp(): void {
     <head>
       <meta charset="UTF-8">
       <meta name="viewport" content="width=device-width, initial-scale=1">
+      <meta name="color-scheme" content="light dark">
+      <meta name="theme-color" content="#faf7f2" media="(prefers-color-scheme: light)">
+      <meta name="theme-color" content="#171412" media="(prefers-color-scheme: dark)">
+      <script>
+      (function () {
+        var COLORS = { light: '#faf7f2', dark: '#171412' };
+        window.setThemeMeta = function (t) {
+          document.querySelectorAll('meta[name="theme-color"]').forEach(function (m) {
+            m.setAttribute('content', COLORS[t]);
+            m.removeAttribute('media');
+          });
+        };
+        try {
+          var t = localStorage.getItem('theme');
+          if (t === 'light' || t === 'dark') {
+            document.documentElement.setAttribute('data-theme', t);
+            window.setThemeMeta(t);
+          }
+        } catch (e) {}
+      })();
+      </script>
       <title>Al Noor Order</title>
       <style>
+        :root {
+          --bg: #faf7f2;
+          --surface: #ffffff;
+          --surface-2: #f4eee6;
+          --text: #2a2420;
+          --muted: #6f655d;
+          --border: #e8e0d6;
+          --accent: #b4452a;
+          --on-accent: #ffffff;
+          --accent-soft: #fbeee8;
+          --accent-border: #efcfc3;
+          --ok: #1e7a3c;
+          --err: #c0392b;
+          --warn: #a85a12;
+          --code-bg: #1f1b18;
+          --code-text: #f3ece4;
+          --shadow: 0 1px 2px rgba(42, 36, 32, .08), 0 4px 12px rgba(42, 36, 32, .06);
+          --radius: 12px;
+          --radius-sm: 8px;
+          --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+        }
+        @media (prefers-color-scheme: dark) {
+          :root:not([data-theme="light"]) {
+            --bg: #171412;
+            --surface: #211d1a;
+            --surface-2: #2a2521;
+            --text: #f1ebe4;
+            --muted: #a89d93;
+            --border: #3a332d;
+            --accent: #e8896b;
+            --on-accent: #1a0f0b;
+            --accent-soft: #2c1f1a;
+            --accent-border: #4a3128;
+            --ok: #5fcf80;
+            --err: #ff8a7a;
+            --warn: #e8a15a;
+            --code-bg: #0f0d0c;
+            --code-text: #f3ece4;
+            --shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 4px 12px rgba(0, 0, 0, .3);
+          }
+        }
+        :root[data-theme="dark"] {
+          --bg: #171412;
+          --surface: #211d1a;
+          --surface-2: #2a2521;
+          --text: #f1ebe4;
+          --muted: #a89d93;
+          --border: #3a332d;
+          --accent: #e8896b;
+          --on-accent: #1a0f0b;
+          --accent-soft: #2c1f1a;
+          --accent-border: #4a3128;
+          --ok: #5fcf80;
+          --err: #ff8a7a;
+          --warn: #e8a15a;
+          --code-bg: #0f0d0c;
+          --code-text: #f3ece4;
+          --shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 4px 12px rgba(0, 0, 0, .3);
+        }
+        :root[data-theme="light"] { color-scheme: light; }
+        :root[data-theme="dark"] { color-scheme: dark; }
         *, *::before, *::after { box-sizing: border-box; }
-        body { font-family: sans-serif; max-width: 600px; margin: 0 auto; padding: 1rem; }
+        body { font-family: var(--font); background: var(--bg); color: var(--text); max-width: 600px; margin: 0 auto; padding: 1rem; line-height: 1.4; }
+        button { font-family: inherit; }
         header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; }
         header h1 { margin: 0; font-size: 1.3rem; }
         nav { display: flex; gap: .5rem; margin-bottom: 1.5rem; }
-        nav button { flex: 1; padding: .6rem; cursor: pointer; border: 2px solid #ccc; background: #fff; border-radius: 4px; font-size: .95rem; }
-        nav button.active { border-color: #b03; background: #b03; color: #fff; }
+        nav button { flex: 1; padding: .6rem; cursor: pointer; border: 1px solid var(--border); background: var(--surface); color: var(--text); border-radius: var(--radius-sm); font-size: .95rem; }
+        nav button.active { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
         .view { display: none; }
         .view.active { display: block; }
-        .category { margin-bottom: 1.5rem; border-radius: 8px; }
-        .category h2 { font-size: 1.05rem; font-weight: bold; padding: .5rem .75rem; margin: 0 0 .25rem 0; background: #b03; color: #fff; letter-spacing: .03em; }
-        .dish-row { padding: .35rem .75rem; }
-        .category:nth-child(2n) h2 { background: #1a6fa8; }
-        .category:nth-child(3n) h2 { background: #2a7a3b; }
-        .category:nth-child(4n) h2 { background: #7a3a9a; }
-        .category:nth-child(5n) h2 { background: #b06020; }
-        .dish-row { display: flex; align-items: center; gap: .5rem; padding: .3rem 0; font-size: 1.05rem; }
+        .category { margin-bottom: 1.5rem; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden; }
+        .category h2 { font-size: 1.05rem; font-weight: 700; padding: .6rem .75rem; margin: 0 0 .25rem 0; background: var(--surface-2); color: var(--text); border-left: 4px solid var(--accent); letter-spacing: .03em; }
+        .dish-row { display: flex; align-items: center; gap: .5rem; padding: .35rem .75rem; font-size: 1.05rem; }
         .dish-name { flex: 1; }
-        .dish-price { color: #555; min-width: 60px; text-align: right; }
+        .dish-price { color: var(--muted); min-width: 60px; text-align: right; }
         .qty-ctrl { display: flex; align-items: center; gap: .3rem; }
-        .qty-ctrl button { width: 28px; height: 28px; cursor: pointer; font-size: 1rem; border: 1px solid #ccc; background: #f5f5f5; border-radius: 3px; }
+        .qty-ctrl button { width: 28px; height: 28px; cursor: pointer; font-size: 1rem; border: 1px solid var(--border); background: var(--surface-2); color: var(--text); border-radius: 6px; }
         .qty-ctrl span { min-width: 20px; text-align: center; }
-        .order-footer { position: sticky; bottom: 0; background: #fff; border-top: 2px solid #eee; padding: 1rem 0; display: flex; justify-content: space-between; align-items: center; }
+        .order-footer { position: sticky; bottom: 0; background: var(--bg); border-top: 1px solid var(--border); padding: 1rem 0; display: flex; justify-content: space-between; align-items: center; }
         .order-footer strong { font-size: 1.1rem; }
-        #submitBtn { padding: .6rem 1.5rem; font-size: 1rem; cursor: pointer; background: #b03; color: #fff; border: none; border-radius: 4px; }
-        #submitBtn:disabled { background: #ccc; cursor: default; }
+        #submitBtn { padding: .6rem 1.5rem; font-size: 1rem; cursor: pointer; background: var(--accent); color: var(--on-accent); border: none; border-radius: var(--radius-sm); }
+        #submitBtn:disabled { background: var(--border); color: var(--muted); cursor: default; }
         .footer-actions { display: flex; gap: .5rem; }
-        #clearBtn { padding: .6rem 1rem; font-size: 1rem; cursor: pointer; background: transparent; color: #b03; border: 1px solid #b03; border-radius: 4px; }
-        #submitMsg { color: green; margin-top: .5rem; }
-        table { width: 100%; border-collapse: collapse; }
-        table th, table td { text-align: left; padding: .4rem .5rem; border-bottom: 1px solid #eee; }
-        table th { background: #f8f8f8; }
-        .total-row td { font-weight: bold; border-top: 2px solid #ccc; }
-        .empty-msg { color: #888; margin: 1rem 0; }
-        #favorites-box { display: none; align-items: center; gap: .75rem; background: #fff7e0; border: 1px solid #f0d890; border-radius: 6px; padding: .6rem .75rem; margin-bottom: 1rem; }
+        #clearBtn { padding: .6rem 1rem; font-size: 1rem; cursor: pointer; background: transparent; color: var(--accent); border: 1px solid var(--accent); border-radius: var(--radius-sm); }
+        #submitMsg { color: var(--ok); margin-top: .5rem; }
+        table { width: 100%; border-collapse: collapse; background: var(--surface); }
+        table th, table td { text-align: left; padding: .4rem .5rem; border-bottom: 1px solid var(--border); }
+        table th { background: var(--surface-2); }
+        .total-row td { font-weight: bold; border-top: 2px solid var(--border); }
+        .empty-msg { color: var(--muted); margin: 1rem 0; }
+        #favorites-box { display: none; align-items: center; gap: .75rem; background: var(--accent-soft); border: 1px solid var(--accent-border); border-radius: var(--radius-sm); padding: .6rem .75rem; margin-bottom: 1rem; }
         #favorites-box.visible { display: flex; }
         #favorites-text { flex: 1; font-size: .95rem; white-space: pre-line; }
-        #favorites-box button, #saveFavBtn { padding: .45rem .9rem; cursor: pointer; background: #b03; color: #fff; border: none; border-radius: 4px; font-size: .9rem; white-space: nowrap; }
+        #favorites-box button, #saveFavBtn, #copy-btn, #wa-btn { padding: .45rem .9rem; cursor: pointer; background: var(--accent); color: var(--on-accent); border: none; border-radius: var(--radius-sm); font-size: .9rem; white-space: nowrap; }
         #saveFavBtn { margin-top: 1rem; }
+        #saveFavBtn:disabled { background: var(--border); color: var(--muted); cursor: default; }
         #saveFavMsg { margin-top: .5rem; }
-        a.logout { font-size: .85rem; color: #666; text-decoration: none; }
+        .header-actions { display: flex; align-items: center; gap: .75rem; }
+        .theme-btn { width: 36px; height: 36px; cursor: pointer; font-size: 1rem; line-height: 1; background: transparent; color: var(--text); border: 1px solid var(--border); border-radius: var(--radius-sm); }
+        a.logout { font-size: .85rem; color: var(--muted); text-decoration: none; }
         a.logout:hover { text-decoration: underline; }
-        #summaryDate { color: #888; font-size: .85rem; margin-bottom: 1rem; }
-        .tip-icon { cursor: help; color: #888; font-size: .8rem; margin-left: .25rem; line-height: 1; user-select: none; }
-        #tooltip { display: none; position: fixed; background: #222; color: #fff; font-size: .8rem;
-          padding: .4rem .6rem; border-radius: 4px; width: 240px; white-space: normal; line-height: 1.4;
+        #summaryDate { color: var(--muted); font-size: .85rem; margin-bottom: 1rem; }
+        #order-text { background: var(--code-bg); color: var(--code-text); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 1rem; white-space: pre-wrap; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; margin-bottom: 1rem; cursor: pointer; }
+        .tip-icon { cursor: help; color: var(--muted); font-size: .8rem; margin-left: .25rem; line-height: 1; user-select: none; }
+        #tooltip { display: none; position: fixed; background: var(--code-bg); color: var(--code-text); font-size: .8rem;
+          padding: .4rem .6rem; border-radius: var(--radius-sm); width: 240px; white-space: normal; line-height: 1.4;
           z-index: 9999; pointer-events: none; }
         #tooltip::before { content: ''; position: absolute; bottom: 100%; left: 16px;
-          border: 5px solid transparent; border-bottom-color: #222; }
+          border: 5px solid transparent; border-bottom-color: var(--code-bg); }
       </style>
     </head>
     <body>
       <div id="tooltip"></div>
       <header>
         <h1>Al Noor — Hi, $nickname</h1>
-        <a class="logout" href="?logout=1">Logout</a>
+        <div class="header-actions">
+          <button id="themeBtn" class="theme-btn" type="button"></button>
+          <a class="logout" href="?logout=1">Logout</a>
+        </div>
       </header>
       <nav>
         <button class="active" onclick="showTab('order')">Order</button>
@@ -553,10 +683,10 @@ function renderApp(): void {
         const data = await res.json();
         btn.disabled = false;
         if (data.ok) {
-          msg.style.color = 'green';
+          msg.style.color = 'var(--ok)';
           msg.textContent = items.length === 0 ? 'Order cleared.' : 'Order saved!';
         } else {
-          msg.style.color = 'red';
+          msg.style.color = 'var(--err)';
           msg.textContent = data.error || 'Error saving order.';
         }
       }
@@ -621,7 +751,7 @@ function renderApp(): void {
         for (const dish of Object.keys(qty)) qty[dish] = 0;
         refreshQuantities();
         const msg = document.getElementById('submitMsg');
-        msg.style.color = '#b06020';
+        msg.style.color = 'var(--warn)';
         msg.textContent = 'Selection cleared. Press Submit Order to confirm.';
       }
 
@@ -639,7 +769,7 @@ function renderApp(): void {
         });
         refreshQuantities();
         const msg = document.getElementById('submitMsg');
-        msg.style.color = '#b06020';
+        msg.style.color = 'var(--warn)';
         msg.textContent = 'Selection updated. Press Submit Order to confirm.' +
           (skipped ? ' ' + skipped + ' favorite dish(es) no longer on the menu were skipped.' : '');
       }
@@ -661,12 +791,12 @@ function renderApp(): void {
           return;
         }
         if (data.ok) {
-          msg.style.color = 'green';
+          msg.style.color = 'var(--ok)';
           msg.textContent = data.items.length ? 'Favorites saved!' : 'Saved an empty favorites list.';
           favItems = data.items;
           renderFavorites();
         } else {
-          msg.style.color = 'red';
+          msg.style.color = 'var(--err)';
           msg.textContent = data.error || 'Error saving favorites.';
         }
       }
@@ -698,7 +828,7 @@ function renderApp(): void {
         }
         const orderText = [...buckets.dishes, ...buckets.sides, ...buckets.others].join(NL);
         let html =
-          '<pre id="order-text" style="background:#1a1a1a;color:#f0f0f0;border:1px solid #333;border-radius:6px;padding:1rem;white-space:pre-wrap;font-family:monospace;margin-bottom:1rem;cursor:pointer" title="Click to copy">' + escHtml(orderText) + '</pre>' +
+          '<pre id="order-text" title="Click to copy">' + escHtml(orderText) + '</pre>' +
           '<div style="display:flex;gap:.5rem;flex-wrap:wrap;margin-bottom:1.5rem">' +
           '<button id="copy-btn" onclick="copyOrder()">Copy order</button>' +
           '<button id="wa-btn" onclick="sendWhatsApp()">Send via WhatsApp</button></div>';
@@ -791,6 +921,29 @@ function renderApp(): void {
           hideTip();
         }
       }, { passive: false });
+
+      // Theme toggle: follows the OS until the user forces light or dark
+      const themeBtn = document.getElementById('themeBtn');
+      const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
+      function currentTheme() {
+        const forced = document.documentElement.getAttribute('data-theme');
+        return forced || (darkQuery.matches ? 'dark' : 'light');
+      }
+      function updateThemeBtn() {
+        const goingTo = currentTheme() === 'dark' ? 'light' : 'dark';
+        themeBtn.textContent = goingTo === 'light' ? '\u2600\uFE0F' : '\uD83C\uDF19';
+        themeBtn.setAttribute('aria-label', 'Switch to ' + goingTo + ' mode');
+        themeBtn.title = 'Switch to ' + goingTo + ' mode';
+      }
+      themeBtn.addEventListener('click', () => {
+        const next = currentTheme() === 'dark' ? 'light' : 'dark';
+        document.documentElement.setAttribute('data-theme', next);
+        try { localStorage.setItem('theme', next); } catch (e) {}
+        setThemeMeta(next);
+        updateThemeBtn();
+      });
+      darkQuery.addEventListener('change', updateThemeBtn);
+      updateThemeBtn();
 
       // Init
       buildMenu();
