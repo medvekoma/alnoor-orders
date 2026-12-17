@@ -221,8 +221,23 @@ function handleGetFavorites(): void {
     echo json_encode(['items' => readFavorites()]);
 }
 
-// Saves the user's already-submitted order for today as their favorites.
-// With no submitted order this saves an empty list (effectively clears favorites).
+// Set of dish names on the menu (dish => true), or null if menu.json is unreadable.
+function menuDishNames(): ?array {
+    $json = @file_get_contents(__DIR__ . '/menu.json');
+    $menu = $json === false ? null : json_decode($json, true);
+    if (!is_array($menu)) return null;
+    $names = [];
+    foreach ($menu as $dishes) {
+        if (!is_array($dishes)) continue;
+        foreach (array_keys($dishes) as $dish) $names[(string)$dish] = true;
+    }
+    return $names;
+}
+
+// Saves the posted selection ({items:[{dish,qty}], overwrite?}) as the user's favorites.
+// Dishes are checked against menu.json, quantities are clamped to 1-9, duplicates are dropped.
+// No prices are stored. An empty list is allowed (it clears the favorites); a non-empty
+// list with no valid dishes is rejected.
 function handleSaveFavorite(): void {
     if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
         http_response_code(405);
@@ -230,21 +245,37 @@ function handleSaveFavorite(): void {
         return;
     }
     $body = json_decode(file_get_contents('php://input'), true);
-    $overwrite = is_array($body) && !empty($body['overwrite']);
+    if (!is_array($body) || !isset($body['items']) || !is_array($body['items'])) {
+        http_response_code(400);
+        echo json_encode(['error' => 'items array required']);
+        return;
+    }
+    $known = menuDishNames();
+    if ($known === null) {
+        http_response_code(500);
+        echo json_encode(['error' => 'Menu unavailable. Please try again.']);
+        return;
+    }
+    $items = [];
+    $seen = [];
+    foreach ($body['items'] as $item) {
+        if (!is_array($item) || !isset($item['dish'], $item['qty']) || !is_string($item['dish'])) continue;
+        $dish = $item['dish'];
+        $qty = (int)$item['qty'];
+        if ($qty < 1 || $qty > 9 || !isset($known[$dish]) || isset($seen[$dish])) continue;
+        $seen[$dish] = true;
+        $items[] = ['dish' => $dish, 'qty' => $qty];
+    }
+    if (empty($items) && !empty($body['items'])) {
+        http_response_code(400);
+        echo json_encode(['error' => 'No valid dishes to save.']);
+        return;
+    }
+    $overwrite = !empty($body['overwrite']);
     if (!$overwrite && file_exists(favoritesFile())) {
         http_response_code(409);
         echo json_encode(['exists' => true]);
         return;
-    }
-    $nickname = $_SESSION['nickname'];
-    $items = [];
-    foreach (readOrders() as $entry) {
-        if ($entry['nickname'] === $nickname) {
-            foreach ($entry['items'] as $item) {
-                $items[] = ['dish' => $item['dish'], 'qty' => (int)$item['qty']];
-            }
-            break;
-        }
     }
     try {
         writeFavorites($items);
@@ -285,14 +316,59 @@ function renderLogin(string $error = ''): void {
     <head>
       <meta charset="UTF-8">
       <meta name="viewport" content="width=device-width, initial-scale=1">
+      <meta name="color-scheme" content="light dark">
+      <meta name="theme-color" content="#faf7f2" media="(prefers-color-scheme: light)">
+      <meta name="theme-color" content="#171412" media="(prefers-color-scheme: dark)">
+      <script>
+      (function () {
+        var COLORS = { light: '#faf7f2', dark: '#171412' };
+        window.setThemeMeta = function (t) {
+          document.querySelectorAll('meta[name="theme-color"]').forEach(function (m) {
+            m.setAttribute('content', COLORS[t]);
+            m.removeAttribute('media');
+          });
+        };
+        try {
+          var t = localStorage.getItem('theme');
+          if (t === 'light' || t === 'dark') {
+            document.documentElement.setAttribute('data-theme', t);
+            window.setThemeMeta(t);
+          }
+        } catch (e) {}
+      })();
+      </script>
       <title>Al Noor — Login</title>
       <style>
-        body { font-family: sans-serif; max-width: 400px; margin: 80px auto; padding: 0 1rem; }
+        :root {
+          --bg: #faf7f2; --surface: #ffffff; --text: #2a2420; --muted: #6f655d; --border: #e8e0d6;
+          --accent: #b4452a; --on-accent: #ffffff; --err: #c0392b;
+          --shadow: 0 1px 2px rgba(42, 36, 32, .08), 0 4px 12px rgba(42, 36, 32, .06);
+          --radius: 12px; --radius-sm: 8px;
+          --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+        }
+        @media (prefers-color-scheme: dark) {
+          :root:not([data-theme="light"]) {
+            --bg: #171412; --surface: #211d1a; --text: #f1ebe4; --muted: #a89d93; --border: #3a332d;
+            --accent: #e8896b; --on-accent: #1a0f0b; --err: #ff8a7a;
+            --shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 4px 12px rgba(0, 0, 0, .3);
+          }
+        }
+        :root[data-theme="dark"] {
+          --bg: #171412; --surface: #211d1a; --text: #f1ebe4; --muted: #a89d93; --border: #3a332d;
+          --accent: #e8896b; --on-accent: #1a0f0b; --err: #ff8a7a;
+          --shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 4px 12px rgba(0, 0, 0, .3);
+        }
+        :root[data-theme="light"] { color-scheme: light; }
+        :root[data-theme="dark"] { color-scheme: dark; }
+        body { font-family: var(--font); background: var(--bg); color: var(--text); max-width: 400px; margin: 80px auto; padding: 0 1rem; }
         h1 { margin-bottom: 1.5rem; }
+        form { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); padding: 1.25rem; }
         label { display: block; margin-top: 1rem; font-weight: bold; }
-        input { width: 100%; padding: .5rem; margin-top: .25rem; box-sizing: border-box; font-size: 1rem; }
-        button { margin-top: 1.5rem; width: 100%; padding: .75rem; font-size: 1rem; cursor: pointer; }
-        .error { color: red; margin-top: 1rem; }
+        label:first-child { margin-top: 0; }
+        input { width: 100%; padding: .6rem; margin-top: .25rem; box-sizing: border-box; font-size: 1rem; font-family: inherit; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius-sm); }
+        input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+        button { margin-top: 1.5rem; width: 100%; padding: .75rem; font-size: 1rem; font-family: inherit; cursor: pointer; background: var(--accent); color: var(--on-accent); border: none; border-radius: var(--radius-sm); }
+        .error { color: var(--err); margin-top: 1rem; }
       </style>
     </head>
     <body>
@@ -327,91 +403,240 @@ function renderApp(): void {
     <head>
       <meta charset="UTF-8">
       <meta name="viewport" content="width=device-width, initial-scale=1">
+      <meta name="color-scheme" content="light dark">
+      <meta name="theme-color" content="#faf7f2" media="(prefers-color-scheme: light)">
+      <meta name="theme-color" content="#171412" media="(prefers-color-scheme: dark)">
+      <script>
+      (function () {
+        var COLORS = { light: '#faf7f2', dark: '#171412' };
+        window.setThemeMeta = function (t) {
+          document.querySelectorAll('meta[name="theme-color"]').forEach(function (m) {
+            m.setAttribute('content', COLORS[t]);
+            m.removeAttribute('media');
+          });
+        };
+        try {
+          var t = localStorage.getItem('theme');
+          if (t === 'light' || t === 'dark') {
+            document.documentElement.setAttribute('data-theme', t);
+            window.setThemeMeta(t);
+          }
+        } catch (e) {}
+      })();
+      </script>
       <title>Al Noor Order</title>
       <style>
+        :root {
+          --bg: #faf7f2;
+          --surface: #ffffff;
+          --surface-2: #f4eee6;
+          --text: #2a2420;
+          --muted: #6f655d;
+          --border: #e8e0d6;
+          --accent: #b4452a;
+          --on-accent: #ffffff;
+          --accent-soft: #fbeee8;
+          --accent-border: #efcfc3;
+          --ok: #1e7a3c;
+          --err: #c0392b;
+          --warn: #a85a12;
+          --code-bg: #1f1b18;
+          --code-text: #f3ece4;
+          --shadow: 0 1px 2px rgba(42, 36, 32, .08), 0 4px 12px rgba(42, 36, 32, .06);
+          --radius: 12px;
+          --radius-sm: 8px;
+          --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+        }
+        @media (prefers-color-scheme: dark) {
+          :root:not([data-theme="light"]) {
+            --bg: #171412;
+            --surface: #211d1a;
+            --surface-2: #2a2521;
+            --text: #f1ebe4;
+            --muted: #a89d93;
+            --border: #3a332d;
+            --accent: #e8896b;
+            --on-accent: #1a0f0b;
+            --accent-soft: #2c1f1a;
+            --accent-border: #4a3128;
+            --ok: #5fcf80;
+            --err: #ff8a7a;
+            --warn: #e8a15a;
+            --code-bg: #0f0d0c;
+            --code-text: #f3ece4;
+            --shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 4px 12px rgba(0, 0, 0, .3);
+          }
+        }
+        :root[data-theme="dark"] {
+          --bg: #171412;
+          --surface: #211d1a;
+          --surface-2: #2a2521;
+          --text: #f1ebe4;
+          --muted: #a89d93;
+          --border: #3a332d;
+          --accent: #e8896b;
+          --on-accent: #1a0f0b;
+          --accent-soft: #2c1f1a;
+          --accent-border: #4a3128;
+          --ok: #5fcf80;
+          --err: #ff8a7a;
+          --warn: #e8a15a;
+          --code-bg: #0f0d0c;
+          --code-text: #f3ece4;
+          --shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 4px 12px rgba(0, 0, 0, .3);
+        }
+        :root[data-theme="light"] { color-scheme: light; }
+        :root[data-theme="dark"] { color-scheme: dark; }
         *, *::before, *::after { box-sizing: border-box; }
-        body { font-family: sans-serif; max-width: 600px; margin: 0 auto; padding: 1rem; }
+        body { font-family: var(--font); background: var(--bg); color: var(--text); max-width: 600px; margin: 0 auto; padding: 1rem; line-height: 1.4; }
+        button { font-family: inherit; }
         header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; }
         header h1 { margin: 0; font-size: 1.3rem; }
         nav { display: flex; gap: .5rem; margin-bottom: 1.5rem; }
-        nav button { flex: 1; padding: .6rem; cursor: pointer; border: 2px solid #ccc; background: #fff; border-radius: 4px; font-size: .95rem; }
-        nav button.active { border-color: #b03; background: #b03; color: #fff; }
+        nav button { flex: 1; padding: .6rem; cursor: pointer; border: 1px solid var(--border); background: var(--surface); color: var(--text); border-radius: var(--radius-sm); font-size: .95rem; }
+        nav button.active { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
         .view { display: none; }
         .view.active { display: block; }
-        .category { margin-bottom: 1.5rem; border-radius: 8px; }
-        .category h2 { font-size: 1.05rem; font-weight: bold; padding: .5rem .75rem; margin: 0 0 .25rem 0; background: #b03; color: #fff; letter-spacing: .03em; }
-        .dish-row { padding: .35rem .75rem; }
-        .category:nth-child(2n) h2 { background: #1a6fa8; }
-        .category:nth-child(3n) h2 { background: #2a7a3b; }
-        .category:nth-child(4n) h2 { background: #7a3a9a; }
-        .category:nth-child(5n) h2 { background: #b06020; }
-        .dish-row { display: flex; align-items: center; gap: .5rem; padding: .3rem 0; font-size: 1.05rem; }
-        .dish-name { flex: 1; }
-        .dish-price { color: #555; min-width: 60px; text-align: right; }
-        .qty-ctrl { display: flex; align-items: center; gap: .3rem; }
-        .qty-ctrl button { width: 28px; height: 28px; cursor: pointer; font-size: 1rem; border: 1px solid #ccc; background: #f5f5f5; border-radius: 3px; }
-        .qty-ctrl span { min-width: 20px; text-align: center; }
-        .order-footer { position: sticky; bottom: 0; background: #fff; border-top: 2px solid #eee; padding: 1rem 0; display: flex; justify-content: space-between; align-items: center; }
-        .order-footer strong { font-size: 1.1rem; }
-        #submitBtn { padding: .6rem 1.5rem; font-size: 1rem; cursor: pointer; background: #b03; color: #fff; border: none; border-radius: 4px; }
-        #submitBtn:disabled { background: #ccc; cursor: default; }
+        .category { margin-bottom: 1.5rem; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden; }
+        .category h2 { font-size: 1.05rem; font-weight: 700; padding: .6rem .75rem; margin: 0 0 .25rem 0; background: var(--surface-2); color: var(--text); border-left: 4px solid var(--accent); letter-spacing: .03em; }
+        .order-menu { padding-bottom: 5.5rem; }
+        .dish-row { display: flex; align-items: center; gap: .75rem; padding: .6rem .75rem; border-top: 1px solid var(--border); }
+        .dish-row.has-qty { background: var(--accent-soft); }
+        .dish-info { flex: 1; min-width: 0; }
+        .dish-name { font-size: 1.02rem; }
+        .dish-price { display: block; color: var(--muted); font-size: .9rem; }
+        button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+        .add-btn { min-width: 76px; min-height: 44px; padding: 0 1rem; font-size: .95rem; font-weight: 600; cursor: pointer; background: transparent; color: var(--accent); border: 1px solid var(--accent); border-radius: 999px; }
+        .stepper { display: none; align-items: center; gap: .25rem; }
+        .stepper button { width: 44px; height: 44px; font-size: 1.25rem; line-height: 1; cursor: pointer; border: 1px solid var(--border); background: var(--surface); color: var(--text); border-radius: 999px; }
+        .stepper button:disabled { opacity: .4; cursor: default; }
+        .qty-val { min-width: 1.5rem; text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; }
+        .dish-row.has-qty .add-btn { display: none; }
+        .dish-row.has-qty .stepper { display: flex; }
+        .cart-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; padding: .75rem 1rem calc(.75rem + env(safe-area-inset-bottom)); background: var(--bg); border-top: 1px solid var(--border); }
+        .cart-bar-inner { max-width: 600px; margin: 0 auto; }
+        #cartOpen { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: .75rem; min-height: 48px; padding: 0 1rem; font-size: 1rem; cursor: pointer; background: var(--accent); color: var(--on-accent); border: none; border-radius: var(--radius); }
+        #cartOpen .cart-bar-cta { font-weight: 700; }
+        .cart-backdrop { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 30; background: rgba(0, 0, 0, .45); display: none; }
+        .cart-backdrop.open { display: block; }
+        .cart { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; max-width: 600px; margin: 0 auto; max-height: 85vh; overflow-y: auto; background: var(--surface); border-radius: var(--radius) var(--radius) 0 0; box-shadow: 0 -8px 24px rgba(0, 0, 0, .25); padding: 1rem 1rem calc(1rem + env(safe-area-inset-bottom)); transform: translateY(105%); visibility: hidden; transition: transform .2s ease, visibility 0s linear .2s; }
+        .cart.open { transform: none; visibility: visible; transition: transform .2s ease, visibility 0s; }
+        @media (prefers-reduced-motion: reduce) { .cart { transition: none; } }
+        .cart:focus { outline: none; }
+        .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+        .cart-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: .5rem; }
+        .cart-head h2 { margin: 0; font-size: 1.1rem; }
+        .cart-close { width: 36px; height: 36px; font-size: 1.25rem; line-height: 1; cursor: pointer; background: transparent; color: var(--text); border: 1px solid var(--border); border-radius: var(--radius-sm); }
+        .cart-line { display: flex; align-items: center; gap: .5rem; padding: .5rem 0; border-top: 1px solid var(--border); }
+        .cart-line-name { flex: 1; min-width: 0; }
+        .cart-line-sub { color: var(--muted); font-size: .85rem; }
+        .cart-line .stepper { display: flex; }
+        .cart-line .stepper button { width: 40px; height: 40px; }
+        .cart-empty { color: var(--muted); margin: .5rem 0 1rem; }
+        .cart-total { display: flex; justify-content: space-between; align-items: center; padding: .75rem 0; border-top: 2px solid var(--border); font-size: 1.1rem; }
         .footer-actions { display: flex; gap: .5rem; }
-        #clearBtn { padding: .6rem 1rem; font-size: 1rem; cursor: pointer; background: transparent; color: #b03; border: 1px solid #b03; border-radius: 4px; }
-        #submitMsg { color: green; margin-top: .5rem; }
-        table { width: 100%; border-collapse: collapse; }
-        table th, table td { text-align: left; padding: .4rem .5rem; border-bottom: 1px solid #eee; }
-        table th { background: #f8f8f8; }
-        .total-row td { font-weight: bold; border-top: 2px solid #ccc; }
-        .empty-msg { color: #888; margin: 1rem 0; }
-        #favorites-box { display: none; align-items: center; gap: .75rem; background: #fff7e0; border: 1px solid #f0d890; border-radius: 6px; padding: .6rem .75rem; margin-bottom: 1rem; }
+        #submitBtn { flex: 1; min-height: 44px; padding: .6rem 1.5rem; font-size: 1rem; cursor: pointer; background: var(--accent); color: var(--on-accent); border: none; border-radius: var(--radius-sm); }
+        #submitBtn:disabled { background: var(--border); color: var(--muted); cursor: default; }
+        #submitMsg { color: var(--ok); margin-top: .5rem; }
+        #favMsg { font-size: .9rem; margin: -.5rem 0 1rem; }
+        #favMsg:empty { display: none; }
+        @media (min-width: 900px) {
+          body { max-width: 1000px; }
+          nav { max-width: 600px; }
+          #view-summary { max-width: 640px; }
+          .order-layout { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 1.5rem; align-items: start; }
+          .order-menu { padding-bottom: 0; }
+          .cart { position: sticky; top: 1rem; bottom: auto; left: auto; right: auto; z-index: auto; max-width: none; margin: 0; max-height: calc(100vh - 2rem); transform: none; visibility: visible; border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); padding: 1rem; }
+          .cart-bar, .cart-backdrop, .cart-close { display: none !important; }
+        }
+        table { width: 100%; border-collapse: collapse; background: var(--surface); }
+        table th, table td { text-align: left; padding: .4rem .5rem; border-bottom: 1px solid var(--border); }
+        table th { background: var(--surface-2); }
+        .total-row td { font-weight: bold; border-top: 2px solid var(--border); }
+        .empty-msg { color: var(--muted); margin: 1rem 0; }
+        #favorites-box { display: none; align-items: center; gap: .75rem; background: var(--accent-soft); border: 1px solid var(--accent-border); border-radius: var(--radius-sm); padding: .6rem .75rem; margin-bottom: 1rem; }
         #favorites-box.visible { display: flex; }
+        @keyframes favGlow {
+          0% { box-shadow: 0 0 0 0 var(--accent); }
+          35% { box-shadow: 0 0 0 4px var(--accent-border), 0 0 18px var(--accent); }
+          100% { box-shadow: 0 0 0 0 transparent; }
+        }
+        #favorites-box.flash { animation: favGlow 1.2s ease-out; }
+        @media (prefers-reduced-motion: reduce) {
+          #favorites-box.flash { animation: none; outline: 2px solid var(--accent); }
+          #saveFavBtn, #submitBtn, #favorites-box button, #copy-btn { transition: none; }
+        }
         #favorites-text { flex: 1; font-size: .95rem; white-space: pre-line; }
-        #favorites-box button, #saveFavBtn { padding: .45rem .9rem; cursor: pointer; background: #b03; color: #fff; border: none; border-radius: 4px; font-size: .9rem; white-space: nowrap; }
-        #saveFavBtn { margin-top: 1rem; }
+        #favorites-box button, #copy-btn, #wa-btn { padding: .45rem .9rem; cursor: pointer; background: var(--accent); color: var(--on-accent); border: none; border-radius: var(--radius-sm); font-size: .9rem; white-space: nowrap; }
+        #saveFavBtn { width: 100%; min-height: 44px; margin-top: .75rem; font-size: .95rem; cursor: pointer; background: transparent; color: var(--accent); border: 1px solid var(--accent); border-radius: var(--radius-sm); }
+        #saveFavBtn, #submitBtn, #favorites-box button, #copy-btn { transition: background-color .2s, color .2s, border-color .2s; }
+        #saveFavBtn.saved, #submitBtn.saved { background: var(--ok); color: var(--on-accent); border: 1px solid var(--ok); }
+        #favorites-box button.saved, #copy-btn.saved { background: var(--ok); color: var(--on-accent); }
         #saveFavMsg { margin-top: .5rem; }
-        a.logout { font-size: .85rem; color: #666; text-decoration: none; }
+        .header-actions { display: flex; align-items: center; gap: .75rem; }
+        .theme-btn { width: 36px; height: 36px; cursor: pointer; font-size: 1rem; line-height: 1; background: transparent; color: var(--text); border: 1px solid var(--border); border-radius: var(--radius-sm); }
+        a.logout { font-size: .85rem; color: var(--muted); text-decoration: none; }
         a.logout:hover { text-decoration: underline; }
-        #summaryDate { color: #888; font-size: .85rem; margin-bottom: 1rem; }
-        .tip-icon { cursor: help; color: #888; font-size: .8rem; margin-left: .25rem; line-height: 1; user-select: none; }
-        #tooltip { display: none; position: fixed; background: #222; color: #fff; font-size: .8rem;
-          padding: .4rem .6rem; border-radius: 4px; width: 240px; white-space: normal; line-height: 1.4;
+        #summaryDate { color: var(--muted); font-size: .85rem; margin-bottom: 1rem; }
+        #order-text { background: var(--code-bg); color: var(--code-text); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 1rem; white-space: pre-wrap; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; margin-bottom: 1rem; cursor: pointer; }
+        .tip-icon { cursor: help; color: var(--muted); font-size: .8rem; margin-left: .25rem; line-height: 1; user-select: none; }
+        #tooltip { display: none; position: fixed; background: var(--code-bg); color: var(--code-text); font-size: .8rem;
+          padding: .4rem .6rem; border-radius: var(--radius-sm); width: 240px; white-space: normal; line-height: 1.4;
           z-index: 9999; pointer-events: none; }
         #tooltip::before { content: ''; position: absolute; bottom: 100%; left: 16px;
-          border: 5px solid transparent; border-bottom-color: #222; }
+          border: 5px solid transparent; border-bottom-color: var(--code-bg); }
       </style>
     </head>
     <body>
       <div id="tooltip"></div>
+      <div id="liveMsg" class="sr-only" role="status" aria-live="polite"></div>
       <header>
         <h1>Al Noor — Hi, $nickname</h1>
-        <a class="logout" href="?logout=1">Logout</a>
+        <div class="header-actions">
+          <button id="themeBtn" class="theme-btn" type="button"></button>
+          <a class="logout" href="?logout=1">Logout</a>
+        </div>
       </header>
       <nav>
-        <button class="active" onclick="showTab('order')">Order</button>
-        <button onclick="showTab('myorder')">My Order</button>
-        <button onclick="showTab('summary')">Summary</button>
+        <button class="active" data-tab="order" onclick="showTab('order')">Order</button>
+        <button data-tab="summary" onclick="showTab('summary')">Summary</button>
       </nav>
 
       <!-- ORDER VIEW -->
       <div id="view-order" class="view active">
-        <div id="favorites-box">
-          <span id="favorites-text"></span>
-          <button onclick="applyFavorites()">Select my favorites</button>
+        <div class="order-layout">
+          <div class="order-menu">
+            <div id="favorites-box">
+              <span id="favorites-text"></span>
+              <button onclick="applyFavorites(this)">Select my favorites</button>
+            </div>
+            <div id="favMsg"></div>
+            <div id="menu-container"></div>
+          </div>
+          <aside id="cart" class="cart" tabindex="-1" aria-label="Your order">
+            <div class="cart-head">
+              <h2>Your order</h2>
+              <button type="button" id="cartClose" class="cart-close" aria-label="Close order">×</button>
+            </div>
+            <div id="cart-items"></div>
+            <div class="cart-total"><span>Total</span><strong><span id="totalPrice">0</span> HUF</strong></div>
+            <div class="footer-actions">
+              <button id="submitBtn" onclick="submitOrder()">Submit Order</button>
+            </div>
+            <div id="submitMsg"></div>
+            <button type="button" id="saveFavBtn" onclick="saveFavorite()">☆ Save as favorite</button>
+            <div id="saveFavMsg"></div>
+          </aside>
         </div>
-        <div id="menu-container"></div>
-        <div class="order-footer">
-          <strong>Total: <span id="totalPrice">0</span> HUF</strong>
-          <div class="footer-actions">
-            <button id="clearBtn" onclick="clearSelection()">Clear selection</button>
-            <button id="submitBtn" onclick="submitOrder()">Submit Order</button>
+        <div id="cartBackdrop" class="cart-backdrop"></div>
+        <div class="cart-bar">
+          <div class="cart-bar-inner">
+            <button type="button" id="cartOpen">
+              <span><span id="cartCount">No items yet</span> · <span id="cartBarTotal">0 HUF</span></span>
+              <span class="cart-bar-cta">View order</span>
+            </button>
           </div>
         </div>
-        <div id="submitMsg"></div>
-      </div>
-
-      <!-- MY ORDER VIEW -->
-      <div id="view-myorder" class="view">
-        <div id="myorder-container"></div>
       </div>
 
       <!-- SUMMARY VIEW -->
@@ -456,9 +681,17 @@ function renderApp(): void {
         document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
         document.querySelectorAll('nav button').forEach(b => b.classList.remove('active'));
         document.getElementById('view-' + name).classList.add('active');
-        event.target.classList.add('active');
-        if (name === 'myorder') loadMyOrder();
+        document.querySelector('nav button[data-tab="' + name + '"]').classList.add('active');
         if (name === 'summary') loadSummary();
+      }
+
+      const MAX_QTY = 9;
+      const rows = {};   // dish -> { row, val, add, inc }
+
+      function stepperHtml(q) {
+        return '<button type="button" data-act="dec">−</button>' +
+          '<span class="qty-val">' + q + '</span>' +
+          '<button type="button" data-act="inc">+</button>';
       }
 
       function buildMenu() {
@@ -467,49 +700,147 @@ function renderApp(): void {
         for (const [cat, dishes] of Object.entries(MENU)) {
           const sec = document.createElement('div');
           sec.className = 'category';
-          sec.innerHTML = '<h2>' + escHtml(cat) + '</h2>';
+          const h2 = document.createElement('h2');
+          h2.textContent = cat;
+          sec.appendChild(h2);
           for (const [dish, info] of Object.entries(dishes)) {
             if (!qty[dish]) qty[dish] = 0;
             const row = document.createElement('div');
             row.className = 'dish-row';
-            const escaped = esc(dish);
+            row.dataset.dish = dish;
             const tc = tipContent(info.description);
             const tipHtml = tc
               ? '<span class="tip-icon" tabindex="0" data-tip="' + escHtml(tc) + '">ⓘ</span>'
               : '';
             row.innerHTML =
-              '<span class="dish-name">' + escHtml(dish) + tipHtml + '</span>' +
-              '<span class="dish-price">' + info.price + ' HUF</span>' +
-              '<div class="qty-ctrl">' +
-                '<button onclick="changeQty(\'' + escaped + '\', -1)">−</button>' +
-                '<span id="qty-' + escaped + '">' + qty[dish] + '</span>' +
-                '<button onclick="changeQty(\'' + escaped + '\', 1)">+</button>' +
-              '</div>';
+              '<div class="dish-info"><span class="dish-name">' + escHtml(dish) + tipHtml + '</span>' +
+              '<span class="dish-price">' + info.price.toLocaleString('hu-HU') + ' HUF</span></div>' +
+              '<button type="button" class="add-btn" data-act="inc">Add</button>' +
+              '<div class="stepper">' + stepperHtml(0) + '</div>';
+            const add = row.querySelector('.add-btn');
+            const inc = row.querySelector('.stepper [data-act="inc"]');
+            const dec = row.querySelector('.stepper [data-act="dec"]');
+            add.setAttribute('aria-label', 'Add ' + dish);
+            inc.setAttribute('aria-label', 'One more ' + dish);
+            dec.setAttribute('aria-label', 'One less ' + dish);
+            rows[dish] = { row, val: row.querySelector('.qty-val'), add, inc };
             sec.appendChild(row);
           }
           container.appendChild(sec);
         }
-        updateTotal();
+        syncUI();
       }
-
-      function esc(s) { return s.replace(/'/g, "\\'"); }
 
       function changeQty(dish, delta) {
-        qty[dish] = Math.max(0, Math.min(9, (qty[dish] || 0) + delta));
-        const el = document.getElementById('qty-' + dish);
-        if (el) el.textContent = qty[dish];
-        updateTotal();
+        const before = qty[dish] || 0;
+        qty[dish] = Math.max(0, Math.min(MAX_QTY, before + delta));
+        if (qty[dish] !== before) {
+          document.getElementById('submitMsg').textContent = '';
+          document.getElementById('saveFavMsg').textContent = '';
+          syncUI();
+        }
       }
 
-      function updateTotal() {
-        let total = 0;
-        for (const [cat, dishes] of Object.entries(MENU)) {
+      // Single place that pushes the qty map into the menu rows, cart bar and cart panel.
+      function syncUI() {
+        let total = 0, count = 0;
+        for (const dishes of Object.values(MENU)) {
           for (const [dish, info] of Object.entries(dishes)) {
-            total += (qty[dish] || 0) * info.price;
+            const q = qty[dish] || 0;
+            total += q * info.price;
+            count += q;
+            const r = rows[dish];
+            if (r) {
+              r.val.textContent = q;
+              r.row.classList.toggle('has-qty', q > 0);
+              r.inc.disabled = q >= MAX_QTY;
+            }
           }
         }
-        document.getElementById('totalPrice').textContent = total.toLocaleString('hu-HU');
+        const totalText = total.toLocaleString('hu-HU');
+        document.getElementById('totalPrice').textContent = totalText;
+        document.getElementById('cartBarTotal').textContent = totalText + ' HUF';
+        document.getElementById('cartCount').textContent =
+          count === 0 ? 'No items yet' : count + (count === 1 ? ' item' : ' items');
+        document.getElementById('saveFavBtn').title =
+          count === 0 ? 'The cart is empty: this saves an empty list and clears your favorites' : '';
+        renderCart();
       }
+
+      function renderCart() {
+        const cart = document.getElementById('cart');
+        const list = document.getElementById('cart-items');
+        const active = document.activeElement;
+        const line = active && active.closest ? active.closest('.cart-line') : null;
+        const keep = line && list.contains(line) ? { dish: line.dataset.dish, act: active.dataset.act } : null;
+        list.textContent = '';
+        let n = 0;
+        for (const dishes of Object.values(MENU)) {
+          for (const [dish, info] of Object.entries(dishes)) {
+            const q = qty[dish] || 0;
+            if (q <= 0) continue;
+            n++;
+            const el = document.createElement('div');
+            el.className = 'cart-line';
+            el.dataset.dish = dish;
+            el.innerHTML =
+              '<div class="cart-line-name">' + escHtml(dish) +
+                '<div class="cart-line-sub">' + (q * info.price).toLocaleString('hu-HU') + ' HUF</div></div>' +
+              '<div class="stepper">' + stepperHtml(q) + '</div>';
+            const inc = el.querySelector('[data-act="inc"]');
+            el.querySelector('[data-act="dec"]').setAttribute('aria-label', 'One less ' + dish);
+            inc.setAttribute('aria-label', 'One more ' + dish);
+            inc.disabled = q >= MAX_QTY;
+            list.appendChild(el);
+          }
+        }
+        if (n === 0) {
+          const p = document.createElement('p');
+          p.className = 'cart-empty';
+          p.textContent = 'Nothing selected yet. Submitting now clears any order you saved earlier.';
+          list.appendChild(p);
+        }
+        if (keep) {
+          let target = null;
+          list.querySelectorAll('.cart-line').forEach(l => {
+            if (l.dataset.dish === keep.dish) target = l.querySelector('[data-act="' + keep.act + '"]');
+          });
+          (target && !target.disabled ? target : cart).focus();
+        }
+      }
+
+      // One delegated handler for the menu rows and the cart lines
+      document.getElementById('view-order').addEventListener('click', e => {
+        const btn = e.target.closest ? e.target.closest('button[data-act]') : null;
+        if (!btn) return;
+        const holder = btn.closest('[data-dish]');
+        if (!holder) return;
+        const dish = holder.dataset.dish;
+        changeQty(dish, btn.dataset.act === 'inc' ? 1 : -1);
+        // If the clicked button just got hidden (Add <-> stepper), keep keyboard focus on the visible one
+        // (a cart line that was re-rendered is detached; renderCart() already restored its focus)
+        if (btn.isConnected && btn.offsetParent === null && rows[dish]) (qty[dish] > 0 ? rows[dish].inc : rows[dish].add).focus();
+      });
+
+      const cartEl = document.getElementById('cart');
+      const cartBackdrop = document.getElementById('cartBackdrop');
+      function openCart() {
+        cartEl.classList.add('open');
+        cartBackdrop.classList.add('open');
+        document.getElementById('cartClose').focus();
+      }
+      function closeCart() {
+        cartEl.classList.remove('open');
+        cartBackdrop.classList.remove('open');
+        document.getElementById('cartOpen').focus();
+      }
+      function announce(text) { document.getElementById('liveMsg').textContent = text; }
+      document.getElementById('cartOpen').addEventListener('click', openCart);
+      document.getElementById('cartClose').addEventListener('click', closeCart);
+      cartBackdrop.addEventListener('click', closeCart);
+      document.addEventListener('keydown', e => {
+        if (e.key === 'Escape' && cartEl.classList.contains('open')) closeCart();
+      });
 
       async function apiFetch(url, opts) {
         const res = await fetch(url, opts);
@@ -523,74 +854,55 @@ function renderApp(): void {
         const data = await res.json();
         if (data.items) {
           data.items.forEach(item => { qty[item.dish] = item.qty; });
-          for (const dish of Object.keys(qty)) {
-            const el = document.getElementById('qty-' + dish);
-            if (el) el.textContent = qty[dish];
-          }
-          updateTotal();
+          syncUI();
         }
+      }
+
+      // Current selection as [{dish, price, qty}], in menu order
+      function selectedItems() {
+        const items = [];
+        for (const dishes of Object.values(MENU)) {
+          for (const [dish, info] of Object.entries(dishes)) {
+            if ((qty[dish] || 0) > 0) items.push({ dish, price: info.price, qty: qty[dish] });
+          }
+        }
+        return items;
       }
 
       async function submitOrder() {
         const btn = document.getElementById('submitBtn');
         const msg = document.getElementById('submitMsg');
-        const items = [];
-        for (const [cat, dishes] of Object.entries(MENU)) {
-          for (const [dish, info] of Object.entries(dishes)) {
-            if ((qty[dish] || 0) > 0) {
-              items.push({ dish, price: info.price, qty: qty[dish] });
-            }
-          }
-        }
+        const items = selectedItems();
         btn.disabled = true;
         msg.textContent = '';
-        const res = await apiFetch('?action=save_order', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ items })
-        });
-        if (!res) return;
-        const data = await res.json();
-        btn.disabled = false;
-        if (data.ok) {
-          msg.style.color = 'green';
-          msg.textContent = items.length === 0 ? 'Order cleared.' : 'Order saved!';
-        } else {
-          msg.style.color = 'red';
-          msg.textContent = data.error || 'Error saving order.';
+        try {
+          const res = await apiFetch('?action=save_order', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ items })
+          });
+          if (!res) return; // 401: apiFetch is redirecting to login
+          const data = await res.json();
+          if (data.ok) {
+            confirmOnButton(btn, items.length === 0 ? '✓ Order cleared' : '✓ Submitted');
+            announce(items.length === 0 ? 'Order cleared' : 'Order submitted');
+          } else {
+            msg.style.color = 'var(--err)';
+            msg.textContent = data.error || 'Error saving order.';
+          }
+        } catch (e) {
+          msg.style.color = 'var(--err)';
+          msg.textContent = 'Could not reach the server. Please try again.';
+        } finally {
+          btn.disabled = false;
         }
-      }
-
-      async function loadMyOrder() {
-        const container = document.getElementById('myorder-container');
-        container.innerHTML = 'Loading...';
-        const res = await apiFetch('?action=my_order');
-        if (!res) return;
-        const data = await res.json();
-        const hasItems = Array.isArray(data.items) && data.items.length > 0;
-        const saveHtml =
-          '<button id="saveFavBtn" onclick="saveFavorite()">Save as favorite</button>' +
-          (hasItems ? '' : '<p class="empty-msg">Nothing is ordered: saving now will save an empty favorites list.</p>') +
-          '<div id="saveFavMsg"></div>';
-        if (!hasItems) {
-          container.innerHTML = '<p class="empty-msg">You have no order for today. Go to the Order tab to place one.</p>' + saveHtml;
-          return;
-        }
-        let rows = data.items.map(i =>
-          '<tr><td>' + escHtml(i.dish) + '</td><td>' + i.qty + '</td><td>' + (i.price * i.qty).toLocaleString('hu-HU') + ' HUF</td></tr>'
-        ).join('');
-        container.innerHTML =
-          '<table>' +
-          '<thead><tr><th>Dish</th><th>Qty</th><th>Subtotal</th></tr></thead>' +
-          '<tbody>' + rows + '</tbody>' +
-          '<tfoot><tr class="total-row"><td colspan="2">Total</td><td>' + data.total.toLocaleString('hu-HU') + ' HUF</td></tr></tfoot>' +
-          '</table>' + saveHtml;
       }
 
       // Favorites: array of {dish, qty}, or null when the user has none
       let favItems = null;
 
-      function renderFavorites() {
+      let flashTimer = null;
+      function renderFavorites(flash) {
         const box = document.getElementById('favorites-box');
         if (!favItems || favItems.length === 0) {
           box.classList.remove('visible');
@@ -599,6 +911,13 @@ function renderApp(): void {
         document.getElementById('favorites-text').textContent =
           'My favorites:\\n' + favItems.map(i => '- ' + i.qty + 'x ' + i.dish).join('\\n');
         box.classList.add('visible');
+        if (flash) {
+          box.classList.remove('flash');
+          void box.offsetWidth; // restart the animation if it is already running
+          box.classList.add('flash');
+          clearTimeout(flashTimer);
+          flashTimer = setTimeout(() => box.classList.remove('flash'), 1300);
+        }
       }
 
       async function loadFavorites() {
@@ -610,22 +929,10 @@ function renderApp(): void {
       }
 
       function refreshQuantities() {
-        for (const dish of Object.keys(qty)) {
-          const el = document.getElementById('qty-' + dish);
-          if (el) el.textContent = qty[dish];
-        }
-        updateTotal();
+        syncUI();
       }
 
-      function clearSelection() {
-        for (const dish of Object.keys(qty)) qty[dish] = 0;
-        refreshQuantities();
-        const msg = document.getElementById('submitMsg');
-        msg.style.color = '#b06020';
-        msg.textContent = 'Selection cleared. Press Submit Order to confirm.';
-      }
-
-      function applyFavorites() {
+      function applyFavorites(btn) {
         if (!favItems) return;
         const known = new Set();
         for (const dishes of Object.values(MENU)) {
@@ -638,36 +945,60 @@ function renderApp(): void {
           else skipped++;
         });
         refreshQuantities();
-        const msg = document.getElementById('submitMsg');
-        msg.style.color = '#b06020';
-        msg.textContent = 'Selection updated. Press Submit Order to confirm.' +
-          (skipped ? ' ' + skipped + ' favorite dish(es) no longer on the menu were skipped.' : '');
+        // Success is just the checkmark; only the skipped-dishes warning needs text
+        const msg = document.getElementById('favMsg');
+        msg.style.color = 'var(--warn)';
+        msg.textContent = skipped ? skipped + ' favorite dish(es) no longer on the menu were skipped.' : '';
+        if (btn) confirmOnButton(btn, '✓ Selected');
+        announce('Favorites selected');
+      }
+
+      // Brief green confirmation on a button (e.g. "✓ Saved"), then back to its normal label
+      function confirmOnButton(btn, text) {
+        if (btn.dataset.label === undefined) btn.dataset.label = btn.textContent;
+        btn.classList.add('saved');
+        btn.textContent = text;
+        clearTimeout(btn.confirmTimer);
+        btn.confirmTimer = setTimeout(() => {
+          btn.classList.remove('saved');
+          btn.textContent = btn.dataset.label;
+        }, 1500);
       }
 
       async function saveFavorite(overwrite) {
         const btn = document.getElementById('saveFavBtn');
         const msg = document.getElementById('saveFavMsg');
         btn.disabled = true;
-        const res = await apiFetch('?action=save_favorite', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ overwrite: overwrite === true })
-        });
-        if (!res) return;
-        const data = await res.json();
-        btn.disabled = false;
-        if (res.status === 409) {
-          if (confirm('You already have saved favorites. Overwrite them?')) saveFavorite(true);
-          return;
-        }
-        if (data.ok) {
-          msg.style.color = 'green';
-          msg.textContent = data.items.length ? 'Favorites saved!' : 'Saved an empty favorites list.';
-          favItems = data.items;
-          renderFavorites();
-        } else {
-          msg.style.color = 'red';
-          msg.textContent = data.error || 'Error saving favorites.';
+        msg.textContent = '';
+        try {
+          const res = await apiFetch('?action=save_favorite', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              items: selectedItems().map(i => ({ dish: i.dish, qty: i.qty })),
+              overwrite: overwrite === true
+            })
+          });
+          if (!res) return; // 401: apiFetch is redirecting to login
+          const data = await res.json();
+          if (res.status === 409) {
+            if (confirm('You already have saved favorites. Overwrite them?')) await saveFavorite(true);
+            return;
+          }
+          if (data.ok) {
+            favItems = data.items;
+            renderFavorites(true);
+            confirmOnButton(btn, '✓ Saved');
+            announce(data.items.length ? 'Favorites saved' : 'Favorites cleared');
+          } else {
+            msg.style.color = 'var(--err)';
+            msg.textContent = data.error || 'Error saving favorites.';
+          }
+        } catch (e) {
+          msg.style.color = 'var(--err)';
+          msg.textContent = 'Could not reach the server. Please try again.';
+        } finally {
+          btn.disabled = false;
         }
       }
 
@@ -698,7 +1029,7 @@ function renderApp(): void {
         }
         const orderText = [...buckets.dishes, ...buckets.sides, ...buckets.others].join(NL);
         let html =
-          '<pre id="order-text" style="background:#1a1a1a;color:#f0f0f0;border:1px solid #333;border-radius:6px;padding:1rem;white-space:pre-wrap;font-family:monospace;margin-bottom:1rem;cursor:pointer" title="Click to copy">' + escHtml(orderText) + '</pre>' +
+          '<pre id="order-text" title="Click to copy">' + escHtml(orderText) + '</pre>' +
           '<div style="display:flex;gap:.5rem;flex-wrap:wrap;margin-bottom:1.5rem">' +
           '<button id="copy-btn" onclick="copyOrder()">Copy order</button>' +
           '<button id="wa-btn" onclick="sendWhatsApp()">Send via WhatsApp</button></div>';
@@ -723,7 +1054,8 @@ function renderApp(): void {
         if (!el) return;
         navigator.clipboard.writeText(el.textContent).then(() => {
           const btn = document.getElementById('copy-btn');
-          if (btn) { btn.textContent = 'Copied!'; setTimeout(() => btn.textContent = 'Copy order', 1500); }
+          if (btn) confirmOnButton(btn, '✓ Copied');
+          announce('Order copied');
         });
       }
 
@@ -791,6 +1123,29 @@ function renderApp(): void {
           hideTip();
         }
       }, { passive: false });
+
+      // Theme toggle: follows the OS until the user forces light or dark
+      const themeBtn = document.getElementById('themeBtn');
+      const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
+      function currentTheme() {
+        const forced = document.documentElement.getAttribute('data-theme');
+        return forced || (darkQuery.matches ? 'dark' : 'light');
+      }
+      function updateThemeBtn() {
+        const goingTo = currentTheme() === 'dark' ? 'light' : 'dark';
+        themeBtn.textContent = goingTo === 'light' ? '\u2600\uFE0F' : '\uD83C\uDF19';
+        themeBtn.setAttribute('aria-label', 'Switch to ' + goingTo + ' mode');
+        themeBtn.title = 'Switch to ' + goingTo + ' mode';
+      }
+      themeBtn.addEventListener('click', () => {
+        const next = currentTheme() === 'dark' ? 'light' : 'dark';
+        document.documentElement.setAttribute('data-theme', next);
+        try { localStorage.setItem('theme', next); } catch (e) {}
+        setThemeMeta(next);
+        updateThemeBtn();
+      });
+      darkQuery.addEventListener('change', updateThemeBtn);
+      updateThemeBtn();
 
       // Init
       buildMenu();

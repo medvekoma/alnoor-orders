@@ -1,6 +1,6 @@
 # Alnoor Order App
 
-Single-file PHP group ordering app for Alnoor restaurant. Shared-password auth, per-day JSON order storage, four views: login, order, my order, today's summary.
+Single-file PHP group ordering app for Alnoor restaurant. Shared-password auth, per-day JSON order storage, three views: login, order (with the cart panel), today's summary.
 
 ## Stack
 
@@ -24,21 +24,20 @@ Single-file PHP group ordering app for Alnoor restaurant. Shared-password auth, 
 | `my_order` | GET | `{"nickname":"...","items":[...],"total":N}` or `{"items":null}` |
 | `today_summary` | GET | `{"dishes":[{"dish":"...","qty":N,"price":N}],"total":N}` |
 | `get_favorites` | GET | `{"items":[{"dish":"...","qty":N}]}` or `{"items":null}` |
-| `save_favorite` | POST | Saves the user's submitted order for today as favorites (empty list if no order). Returns `{"ok":true,"items":[...]}`; HTTP 409 `{"exists":true}` if a favorites file exists and `{"overwrite":true}` was not sent |
+| `save_favorite` | POST | Body `{"items":[{"dish","qty"}],"overwrite":bool}`. Saves the posted selection as the user's favorites. Dishes are validated against `menu.json`, qty must be 1-9, duplicates are dropped. An empty list is allowed and clears the favorites; a non-empty list with no valid dishes returns HTTP 400. Returns `{"ok":true,"items":[...]}`; HTTP 409 `{"exists":true}` if a favorites file exists and `{"overwrite":true}` was not sent |
 
 All endpoints require a valid session; return HTTP 401 otherwise.
 
 ## Favorites
 
 - Stored in `data/favorites/<first 16 hex of sha256(nickname)>.json` (hashed, so a nickname can never affect the file path): `{"nickname","updated","items":[{"dish","qty"}]}`. No prices are stored; prices always come from `menu.json`.
-- "Save as favorite" lives on the My Order tab and copies the already-submitted order. Saving with no order stores an empty list.
+- "Save as favorite" lives in the cart panel (the "Your order" sheet on phones, the side panel on desktop) and saves the current selection, submitted or not. With an empty cart it saves an empty list, which is how you clear your favorites.
 - The Order tab shows a favorites bar with a "Select my favorites" button only when the saved list is non-empty. It replaces the current selection; the user must still press Submit Order. Dishes no longer in `menu.json` are skipped with a notice.
 
 ## Views
 
-1. **Order** — menu with qty steppers, pre-loads existing order on login, favorites bar on top
-2. **My Order** — current user's order for today, with "Save as favorite"
-3. **Summary** — aggregated dish counts for today (no names), with "Copy order" and "Send via WhatsApp" (opens a `wa.me` click-to-chat link to `RESTAURANT_WHATSAPP` with a greeting + the order pre-filled; the user presses Send)
+1. **Order** — menu with Add/qty steppers, pre-loads existing order on login, favorites bar on top. The cart (bottom bar + sheet on phones, side panel on desktop) lists the selection with Submit Order and "Save as favorite". Success is shown without text messages: Submit Order and "Save as favorite" briefly turn green with a checkmark ("✓ Submitted", "✓ Saved"), and saving a favorite also makes the favorites bar glow. Errors still show inline
+2. **Summary** — aggregated dish counts for today (no names), with "Copy order" and "Send via WhatsApp" (opens a `wa.me` click-to-chat link to `RESTAURANT_WHATSAPP` with a greeting + the order pre-filled; the user presses Send)
 
 ## Configuration
 
